@@ -1,0 +1,1088 @@
+openapi: 3.1.0
+info:
+  title: control-api
+  version: 1.0.0
+servers:
+- url: https://control-api.example
+security:
+- bearer: []
+paths:
+  /versions:
+    get:
+      operationId: listVersions
+      summary: Получить до 20 готовых версий задач
+      x-scenarios:
+      - S1
+      responses:
+        '200':
+          description: Страница каталога версий задач в состоянии READY
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Version'
+                  next_cursor:
+                    type: string
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      x-role: authenticated-user
+    post:
+      operationId: publishVersion
+      summary: Подготовить версию задачи по ключу архива автора
+      x-scenarios:
+      - S5
+      responses:
+        '202':
+          description: Версия задачи зарегистрирована в состоянии PREPARING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Version'
+        '422':
+          $ref: '#/components/responses/HTTP422'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - task_id
+              - source_key
+              - source_digest
+              properties:
+                task_id:
+                  $ref: '#/components/schemas/UUID'
+                source_key:
+                  type: string
+                  minLength: 1
+                source_digest:
+                  $ref: '#/components/schemas/Digest'
+              additionalProperties: false
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      x-role: author
+  /versions/{version_id}:
+    get:
+      operationId: getVersion
+      summary: Получить условие и статус подготовки версии задачи
+      x-scenarios:
+      - S1
+      - S2
+      - S5
+      responses:
+        '200':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - version
+                - instruction
+                properties:
+                  version:
+                    $ref: '#/components/schemas/Version'
+                    description: Описание запрошенной версии задачи.
+                  instruction:
+                    type: string
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+      parameters:
+      - name: version_id
+        in: path
+        description: ID версии задачи в каталоге.
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      x-role: authenticated-user
+  /trials:
+    post:
+      operationId: createTrial
+      summary: Принять заявку на создание trial для готовой версии задачи
+      x-scenarios:
+      - S1
+      - S2
+      responses:
+        '202':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trial'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - version_id
+              properties:
+                version_id:
+                  $ref: '#/components/schemas/UUID'
+                  description: ID версии задачи в состоянии READY, которую участник выбрал для trial.
+                restore_key:
+                  type: string
+                  minLength: 1
+              additionalProperties: false
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      x-role: authenticated-user
+  /trials/{trial_id}:
+    get:
+      operationId: getTrial
+      summary: Статус, выбранная или последняя оценка, операция, ссылки на готовые файлы
+      x-scenarios:
+      - S1
+      - S2
+      - S3
+      - S4
+      responses:
+        '200':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trial'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+      parameters:
+      - name: trial_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - name: evaluation_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - name: operation_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/UUID'
+      x-role: authenticated-user
+  /trials/{trial_id}/evaluations:
+    post:
+      operationId: evaluate
+      summary: Сдать текущее состояние; событие выхода процесса вызывает ту же операцию от назначенного агента.
+        Новый ключ создаёт новую оценку
+      x-scenarios:
+      - S1
+      responses:
+        '202':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '410':
+          $ref: '#/components/responses/HTTP410'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: []
+              properties:
+                evaluator_version_id:
+                  $ref: '#/components/schemas/UUID'
+                  description: Версия оценщика для этой проверки. Укажите ID готовой версии той же задачи, из которой нужно взять оценщика.
+              additionalProperties: false
+      parameters:
+      - name: trial_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      x-role: owner-or-assigned-worker
+  /trials/{trial_id}/state:
+    put:
+      operationId: setState
+      summary: Зафиксировать целевое состояние и выдать ID операции
+      x-scenarios:
+      - S1
+      - S4
+      responses:
+        '202':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '429':
+          $ref: '#/components/responses/HTTP429'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '410':
+          $ref: '#/components/responses/HTTP410'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - desired_state
+              properties:
+                desired_state:
+                  type: string
+                  enum:
+                  - RUNNING
+                  - PAUSED
+                  - STOPPED
+                  - DESTROYED
+              additionalProperties: false
+      parameters:
+      - name: trial_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      x-role: owner-or-operator
+  /trials/{trial_id}/commands:
+    post:
+      operationId: execCommand
+      summary: Ответ после старта процесса. Вывод доступен через файлы trial
+      x-scenarios:
+      - S1
+      - S3
+      responses:
+        '201':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Started'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '410':
+          $ref: '#/components/responses/HTTP410'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+      parameters:
+      - name: trial_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      x-role: authenticated-user
+  /uploads:
+    post:
+      operationId: signUpload
+      summary: Выдать автору адрес PUT для конкретного неизменяемого архива
+      x-scenarios:
+      - S5
+      responses:
+        '200':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - source_key
+                - put_url
+                properties:
+                  source_key:
+                    type: string
+                    minLength: 1
+                  put_url:
+                    type: string
+                    format: uri
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - digest
+              - size_bytes
+              properties:
+                digest:
+                  $ref: '#/components/schemas/Digest'
+                size_bytes:
+                  type: integer
+                  minimum: 1
+              additionalProperties: false
+      x-role: author
+  /internal/reports:
+    post:
+      operationId: reportResult
+      summary: Воркер сообщает о ходе или результате операции
+      description: >-
+        Отчёт отправляет воркер, которому поручена операция. Если ответ потерялся,
+        воркер отправляет тот же отчёт с прежним `report_id`. API обрабатывает отчёт
+        один раз и при повторе возвращает тот же `report_id`.
+      x-scenarios:
+      - S1
+      - S2
+      - S3
+      - S4
+      - S5
+      responses:
+        '200':
+          description: Отчёт сохранён
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - report_id
+                properties:
+                  report_id:
+                    $ref: '#/components/schemas/UUID'
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Report'
+      x-role: worker
+  /internal/heartbeats:
+    put:
+      operationId: heartbeat
+      summary: Живость, инвентарь и давление ресурсов, устаревшие seq игнорируются
+      x-scenarios:
+      - S2
+      - S4
+      responses:
+        '200':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - accepted
+                properties:
+                  accepted:
+                    type: boolean
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - worker_id
+              - seq
+              - zone
+              - allocatable
+              - free_disk_mib
+              properties:
+                worker_id:
+                  $ref: '#/components/schemas/UUID'
+                seq:
+                  type: integer
+                  minimum: 0
+                zone:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                allocatable:
+                  $ref: '#/components/schemas/Resources'
+                free_disk_mib:
+                  type: integer
+                  minimum: 0
+              additionalProperties: false
+      x-role: worker
+  /internal/access:
+    post:
+      operationId: authorizeChannel
+      summary: Проверить право участника на открытие канала и выдать SSH-шлюзу токен доступа
+      x-scenarios:
+      - S1
+      - S3
+      responses:
+        '200':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Grant'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '410':
+          $ref: '#/components/responses/HTTP410'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - principal
+              - trial_id
+              - target
+              properties:
+                principal:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                trial_id:
+                  $ref: '#/components/schemas/UUID'
+                target:
+                  $ref: '#/components/schemas/Target'
+              additionalProperties: false
+      x-role: ssh-gateway
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Участник/автор/оператор либо служебный субъект с разрешением на операцию.
+  schemas:
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      additionalProperties: false
+    Command:
+      type: object
+      required:
+      - argv
+      properties:
+        argv:
+          type: array
+          items:
+            type: string
+        cwd:
+          type: string
+      additionalProperties: false
+    Digest:
+      type: string
+      pattern: ^sha256:[0-9a-f]{64}$
+    Grant:
+      type: object
+      description: Адрес воркера, подписанный токен доступа к trial и срок его действия.
+      required:
+      - trial_id
+      - worker_id
+      - worker_address
+      - grant
+      - expires_at
+      properties:
+        trial_id:
+          $ref: '#/components/schemas/UUID'
+        worker_id:
+          $ref: '#/components/schemas/UUID'
+        worker_address:
+          type: string
+          minLength: 1
+          maxLength: 128
+        grant:
+          type: string
+          description: Подписанный API токен для указанного trial, поколения среды и запрошенного канала. Шлюз предъявляет его воркеру.
+        expires_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    Receipt:
+      type: object
+      required:
+      - operation_id
+      properties:
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        trial_id:
+          $ref: '#/components/schemas/UUID'
+        evaluation_id:
+          $ref: '#/components/schemas/UUID'
+      additionalProperties: false
+    Report:
+      type: object
+      required:
+      - report_id
+      - operation_id
+      - worker_id
+      - event
+      - at
+      properties:
+        report_id:
+          $ref: '#/components/schemas/UUID'
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        worker_id:
+          $ref: '#/components/schemas/UUID'
+        event:
+          type: string
+          enum:
+          - DONE
+          - FAILED
+          - EVAL_STARTED
+          - FILES_READY
+          - FILES_FAILED
+          - SNAPSHOT_READY
+          - AUTO_PAUSED
+          - AUTO_RESUMED
+        at:
+          type: string
+          format: date-time
+        verdict:
+          type: string
+        rewards:
+          type: object
+          additionalProperties:
+            type: number
+        files:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        manifest:
+          $ref: '#/components/schemas/Manifest'
+          description: Воркер передаёт манифест версии задачи с точными digest образов при успешном завершении BUILD.
+        snapshot_key:
+          type: string
+          minLength: 1
+        instruction:
+          type: string
+        generation:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 128
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            event:
+              enum:
+              - FAILED
+              - FILES_FAILED
+              - AUTO_PAUSED
+          required:
+          - event
+        then:
+          required:
+          - reason
+      - if:
+          properties:
+            event:
+              enum:
+              - FILES_READY
+          required:
+          - event
+        then:
+          required:
+          - files
+      - if:
+          properties:
+            event:
+              enum:
+              - SNAPSHOT_READY
+          required:
+          - event
+        then:
+          required:
+          - snapshot_key
+    Manifest:
+      type: object
+      required:
+      - digest
+      - services
+      - evaluator_image
+      - solution
+      - evaluation
+      - compose_key
+      properties:
+        digest:
+          $ref: '#/components/schemas/Digest'
+        services:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - image
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 128
+              image:
+                $ref: '#/components/schemas/Digest'
+            additionalProperties: false
+        evaluator_image:
+          $ref: '#/components/schemas/Digest'
+        solution:
+          $ref: '#/components/schemas/Resources'
+        evaluation:
+          $ref: '#/components/schemas/Resources'
+        compose_key:
+          type: string
+          minLength: 1
+      additionalProperties: false
+    Resources:
+      type: object
+      required:
+      - cpu_m
+      - ram_mib
+      - desired_cpu_m
+      - desired_ram_mib
+      properties:
+        cpu_m:
+          type: integer
+          minimum: 0
+        ram_mib:
+          type: integer
+          minimum: 0
+        desired_cpu_m:
+          type: integer
+          minimum: 0
+        desired_ram_mib:
+          type: integer
+          minimum: 0
+      additionalProperties: false
+    Started:
+      type: object
+      required:
+      - execution_id
+      - started_at
+      properties:
+        execution_id:
+          $ref: '#/components/schemas/UUID'
+        started_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    Target:
+      type: object
+      required:
+      - mode
+      - service
+      properties:
+        mode:
+          type: string
+          enum:
+          - pty
+          - tcp
+          - exec
+        service:
+          type: string
+          minLength: 1
+          maxLength: 128
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+      additionalProperties: false
+    Trial:
+      type: object
+      required:
+      - trial_id
+      - desired_state
+      - current_state
+      - evaluation_state
+      - zone
+      properties:
+        trial_id:
+          $ref: '#/components/schemas/UUID'
+        desired_state:
+          type: string
+          enum:
+          - RUNNING
+          - PAUSED
+          - STOPPED
+          - DESTROYED
+        current_state:
+          type: string
+          enum:
+          - WAITING_FOR_RESOURCES
+          - CREATING
+          - RUNNING
+          - PAUSED
+          - STOPPED
+          - DESTROYED
+          - FAILED
+        evaluation_state:
+          type: string
+          enum:
+          - NOT_STARTED
+          - REQUESTED
+          - WAITING_FOR_RESOURCES
+          - RUNNING
+          - COMPLETED
+          - FAILED
+        zone:
+          type: string
+          minLength: 1
+          maxLength: 128
+        queue_ticket:
+          $ref: '#/components/schemas/UUID'
+        evaluation_id:
+          $ref: '#/components/schemas/UUID'
+        operation_id:
+          $ref: '#/components/schemas/UUID'
+        operation_status:
+          type: string
+          enum:
+          - QUEUED
+          - DISPATCHED
+          - DONE
+          - FAILED
+        failure_code:
+          type: string
+          enum:
+          - WORKER_START_FAILED
+          - INFRASTRUCTURE_FAILURE
+          - PROVIDER_ERROR
+          - RESOURCE_LIMIT
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 128
+        evaluation_failure_code:
+          type: string
+          enum:
+          - EVALUATOR_ERROR
+          - EVALUATOR_TIMEOUT
+          - INFRASTRUCTURE_FAILURE
+        verdict:
+          type: string
+        rewards:
+          type: object
+          additionalProperties:
+            type: number
+        files:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - url
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 128
+              url:
+                type: string
+                format: uri
+            additionalProperties: false
+        artifacts_state:
+          type: string
+          enum:
+          - PENDING
+          - READY
+          - FAILED
+        snapshots:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - captured_at
+            properties:
+              key:
+                type: string
+                minLength: 1
+              captured_at:
+                type: string
+                format: date-time
+            additionalProperties: false
+        ssh_host:
+          type: string
+          minLength: 1
+          maxLength: 128
+      additionalProperties: false
+    UUID:
+      type: string
+      format: uuid
+    Version:
+      type: object
+      title: Версия задачи
+      description: Запись каталога с архивом исходников и статусом подготовки версии задачи.
+      required:
+      - version_id
+      - task_id
+      - status
+      - source_key
+      properties:
+        version_id:
+          $ref: '#/components/schemas/UUID'
+          description: ID версии задачи.
+        task_id:
+          $ref: '#/components/schemas/UUID'
+          description: ID задачи в каталоге.
+        status:
+          type: string
+          enum:
+          - PREPARING
+          - READY
+          - FAILED
+        source_key:
+          type: string
+          minLength: 1
+        manifest:
+          $ref: '#/components/schemas/Manifest'
+        error:
+          type: string
+      additionalProperties: false
+  responses:
+    HTTP400:
+      description: Неверные поля
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP401:
+      description: Нужны учётные данные
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP403:
+      description: Нет права на ресурс или роль
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP503:
+      description: Повторяемый сбой сервиса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP504:
+      description: Истёк дедлайн
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP422:
+      description: Некорректная конфигурация
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP429:
+      description: Превышена квота
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP409:
+      description: Конфликт состояния или повтор ключа с другим телом
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP404:
+      description: Объект не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP410:
+      description: Среда или файл уничтожены
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

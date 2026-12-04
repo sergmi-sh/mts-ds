@@ -1,0 +1,202 @@
+openapi: 3.1.0
+info:
+  title: worker-agent
+  version: 1.0.0
+servers:
+- url: https://worker-agent.example
+security:
+- bearer: []
+paths:
+  /operations/{operation_id}:
+    put:
+      operationId: dispatch
+      summary: Принять назначение в локальный журнал перед ответом
+      x-scenarios:
+      - S1
+      - S2
+      - S4
+      - S5
+      responses:
+        '202':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - operation_id
+                properties:
+                  operation_id:
+                    $ref: '#/components/schemas/UUID'
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Work'
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/UUID'
+      x-role: control-api
+  /commands:
+    post:
+      operationId: execOnTrial
+      summary: Проверить допуск и запустить процесс в main
+      x-scenarios:
+      - S1
+      - S3
+      responses:
+        '201':
+          description: Успех
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Started'
+        '400':
+          $ref: '#/components/responses/HTTP400'
+        '401':
+          $ref: '#/components/responses/HTTP401'
+        '403':
+          $ref: '#/components/responses/HTTP403'
+        '404':
+          $ref: '#/components/responses/HTTP404'
+        '503':
+          $ref: '#/components/responses/HTTP503'
+        '504':
+          $ref: '#/components/responses/HTTP504'
+        '409':
+          $ref: '#/components/responses/HTTP409'
+        '410':
+          $ref: '#/components/responses/HTTP410'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - trial_id
+              - grant
+              - command
+              properties:
+                trial_id:
+                  $ref: '#/components/schemas/UUID'
+                grant:
+                  type: string
+                  description: Подписанный управляющим API токен на запуск процесса в указанном trial. Воркер проверяет подпись, срок, право запуска и поколение среды.
+                command:
+                  $ref: '#/components/schemas/Command'
+              additionalProperties: false
+      x-role: control-api
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Участник/автор/оператор либо служебный субъект с разрешением на операцию.
+  schemas:
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      additionalProperties: false
+    Command:
+      type: object
+      required:
+      - argv
+      properties:
+        argv:
+          type: array
+          items:
+            type: string
+        cwd:
+          type: string
+      additionalProperties: false
+    Started:
+      type: object
+      required:
+      - execution_id
+      - started_at
+      properties:
+        execution_id:
+          $ref: '#/components/schemas/UUID'
+        started_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    UUID:
+      type: string
+      format: uuid
+    Work:
+      $ref: './events/work.schema.json'
+  responses:
+    HTTP400:
+      description: Неверные поля
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP401:
+      description: Нужны учётные данные
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP403:
+      description: Нет права на ресурс или роль
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP503:
+      description: Повторяемый сбой сервиса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP504:
+      description: Истёк дедлайн
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP409:
+      description: Конфликт состояния или повтор ключа с другим телом
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP404:
+      description: Объект не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    HTTP410:
+      description: Среда или файл уничтожены
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
