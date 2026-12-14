@@ -1,0 +1,5 @@
+production: false
+allocatable: {cpu_m: 1500, ram_mib: 4096}
+resources:
+  requests: {cpu: "500m", memory: 512Mi}
+  limits: {cpu: "1", memory: 1024Mi}

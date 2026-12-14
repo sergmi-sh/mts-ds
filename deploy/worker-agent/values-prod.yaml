@@ -1,0 +1,6 @@
+production: true
+allocatable: {cpu_m: 118000, ram_mib: 241664}
+resources:
+  requests: {cpu: "2", memory: 4096Mi}
+  limits: {cpu: "4", memory: 8192Mi}
+minAvailable: 12287

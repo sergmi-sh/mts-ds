@@ -1,0 +1,5 @@
+apiVersion: v2
+name: control-api
+description: Code Judging control-api
+version: 0.1.0
+appVersion: "1.0.0"

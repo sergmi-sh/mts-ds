@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ssh-gateway
+description: Code Judging ssh-gateway
+version: 0.1.0
+appVersion: "1.0.0"

@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: worker-agent
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: worker-agent
+spec:
+  updateStrategy:
+    type: OnDelete
+  selector:
+    matchLabels: {app: worker-agent}
+  template:
+    metadata:
+      labels:
+        app: worker-agent
+        sidecar.istio.io/inject: "false"
+    spec:
+      serviceAccountName: worker-agent
+      terminationGracePeriodSeconds: {{ .Values.graceSeconds | default 180 }}
+      nodeSelector: {pool: worker}
+      tolerations:
+        - {key: dedicated, value: trial, effect: NoSchedule, operator: Equal}
+      volumes:
+        - name: engine
+          hostPath: {path: /var/run/docker.sock, type: Socket}
+        - name: journal
+          hostPath: {path: /var/lib/cj, type: DirectoryOrCreate}
+      containers:
+        - name: worker-agent
+          {{- $image := printf "registry.example.com/code-judging/%s:%s" .Chart.Name .Chart.AppVersion }}
+          image: {{ .Values.image | default $image | quote }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          envFrom:
+            - secretRef: {name: worker-agent-config}
+          ports:
+            - {name: data, containerPort: 8443}
+            - {name: health, containerPort: 9090}
+            - {name: ssh, containerPort: 2222}
+          {{- $capacity := .Values.allocatable | default dict }}
+          env:
+            - name: ALLOCATABLE_CPU_M
+              value: {{ $capacity.cpu_m | default 0 | quote }}
+            - name: ALLOCATABLE_RAM_MIB
+              value: {{ $capacity.ram_mib | default 0 | quote }}
+            - name: POD_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.podIP}
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef: {fieldPath: spec.nodeName}
+          volumeMounts:
+            - {name: engine, mountPath: /var/run/docker.sock}
+            - {name: journal, mountPath: /var/lib/cj}
+          startupProbe:
+            httpGet: {path: /live, port: health}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /ready, port: health}
+            periodSeconds: 2
+            failureThreshold: 1
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/app/drain", "--wait-for-endpoints=10s"]
+{{- if .Values.production }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: worker-agent
+spec:
+  minAvailable: {{ .Values.minAvailable }}
+  selector:
+    matchLabels: {app: worker-agent}
+{{- end }}

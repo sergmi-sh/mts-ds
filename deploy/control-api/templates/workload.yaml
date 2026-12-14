@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: control-api
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-api
+spec:
+  {{- if not .Values.production }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: control-api}
+  template:
+    metadata:
+      labels:
+        app: control-api
+        sidecar.istio.io/inject: "true"
+      annotations:
+        sidecar.istio.io/nativeSidecar: "true"
+        proxy.istio.io/config: '{"holdApplicationUntilProxyStarts":true}'
+        sidecar.istio.io/proxyCPU: {{ .Values.proxy.cpu | quote }}
+        sidecar.istio.io/proxyMemory: {{ .Values.proxy.memory | quote }}
+        sidecar.istio.io/proxyCPULimit: "2"
+        sidecar.istio.io/proxyMemoryLimit: 512Mi
+    spec:
+      serviceAccountName: control-api
+      terminationGracePeriodSeconds: {{ .Values.graceSeconds | default 90 }}
+      nodeSelector: {pool: control}
+      {{- if .Values.production }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app: control-api}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: control-api}
+      {{- end }}
+      containers:
+        - name: control-api
+          {{- $image := printf "registry.example.com/code-judging/%s:%s" .Chart.Name .Chart.AppVersion }}
+          image: {{ .Values.image | default $image | quote }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          envFrom:
+            - secretRef: {name: control-api-config}
+          ports:
+            - {name: data, containerPort: 8080}
+            - {name: health, containerPort: 9090}
+          startupProbe:
+            httpGet: {path: /live, port: health}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /ready, port: health}
+            periodSeconds: 2
+            failureThreshold: 1
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/app/drain", "--wait-for-endpoints=10s"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: control-api
+spec:
+  selector: {app: control-api}
+  ports:
+    - {name: http, port: 8080, targetPort: data}
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: api
+spec:
+  selector: {istio: ingress}
+  servers:
+    - port: {number: 443, name: https, protocol: HTTPS}
+      tls: {mode: SIMPLE, credentialName: cj-api-tls}
+      hosts: ["*"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: api
+spec:
+  hosts: ["*"]
+  gateways: [api]
+  http:
+    - route:
+        - destination:
+            host: control-api.{{ .Release.Namespace }}.svc.cluster.local
+            port: {number: 8080}
+      retries: {attempts: 0}
+{{- if .Values.production }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: control-api
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: control-api}
+  minReplicas: {{ .Values.hpa.min }}
+  maxReplicas: {{ .Values.hpa.max }}
+  metrics:
+    - type: ContainerResource
+      containerResource:
+        name: cpu
+        container: control-api
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.hpa.target }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: control-api
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: control-api}
+{{- end }}

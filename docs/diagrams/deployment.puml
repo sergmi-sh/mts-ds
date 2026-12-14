@@ -1,0 +1,49 @@
+@startuml
+!include <C4/C4_Deployment>
+title Code Judging · prod · размещение в AWS
+Person(client, "Участник или автор")
+Deployment_Node(region, "Регион AWS × 3", "Франкфурт, Токио, Северная Вирджиния") {
+  Deployment_Node(vpc, "VPC региона", "Публичные и частные подсети") {
+    Container(https, "HTTPS · 443", "AWS NLB · managed", "TCP → 30443")
+    Container(ssh, "SSH · 22", "AWS NLB · managed", "TCP → 30022")
+    Deployment_Node(eks, "Один Amazon EKS на регион", "Managed control plane") {
+      Deployment_Node(az, "Зона доступности × 3", "Числа внутри зоны даны на одну AZ") {
+        Deployment_Node(control, "Группа управления × 27 нод", "m6i.8xlarge") {
+          Container(gw, "Istio Gateway × 31", "Envoy", "TLS, маршрутизация")
+          Container(api, "control-api × 24–36", "Deployment + Envoy", "API и планировщик")
+          Container(proxy, "ssh-gateway × 54", "Deployment + Envoy", "Терминалы и TCP")
+          Container(pilot, "istiod × 1", "Istio", "Настройки mesh")
+        }
+        Deployment_Node(asg, "EC2", "ASG") {
+          Container(agent, "worker-agent", "DaemonSet без Envoy", "8 пулов по 512–2119 узлов, один агент на c6i.32xlarge")
+          Container(trial, "trial-env", "Docker Compose", "На все trial узла: 118 CPU, 236 GiB и локальный диск EBS")
+        }
+      }
+      ContainerDb(prom, "Prometheus × 1 на регион", "Operator + EBS 100 GiB", "Группа управления")
+    }
+    Deployment_Node(multi, "RDS Multi-AZ · managed", "24 шарда, обе копии вне зоны своего пула") {
+      ContainerDb(pg, "control-db", "PostgreSQL", "Очередь work, резервы, результаты")
+    }
+  }
+  ContainerDb(s3, "S3 · managed", "Standard", "Архивы, исходники, снимки")
+  ContainerDb(ecr, "ECR · managed", "OCI", "Образы задач")
+}
+Rel(client, https, "API", "HTTPS")
+Rel(client, ssh, "Сеанс", "SSH")
+Rel(https, gw, "NodePort")
+Rel(ssh, proxy, "NodePort")
+Rel(gw, api, "Запросы")
+Rel(proxy, api, "Допуск", "через вход HTTPS")
+Rel(api, pg, "SQL / TLS")
+Rel(api, agent, "Назначение", "mTLS")
+Rel(proxy, agent, "Канал", "SSH")
+Rel_R(agent, trial, "Docker API")
+Rel_Back(https, agent, "Отчёты", "HTTPS")
+Rel(agent, s3, "Файлы")
+Rel(agent, ecr, "Образы")
+Rel(client, s3, "Подписанный URL")
+Rel(pilot, gw, "xDS")
+Rel(prom, api, "Метрики")
+ContainerDb_Ext(other, "Другие регионы", "RDS", "Копия каталога READY")
+Rel(api, other, "Версии READY", "HTTPS")
+@enduml

@@ -1,0 +1,6 @@
+production: true
+resources:
+  requests: {cpu: "2", memory: 4096Mi}
+  limits: {cpu: "4", memory: 6144Mi}
+proxy: {cpu: "500m", memory: "256Mi"}
+replicas: 162

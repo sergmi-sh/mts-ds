@@ -1,0 +1,61 @@
+crds: {enabled: true}
+grafana: {enabled: false}
+alertmanager: {enabled: false}
+nodeExporter: {enabled: false}
+kubeStateMetrics: {enabled: false}
+defaultRules: {create: false}
+# Limit discovery to the application namespaces, not all kubelets.
+kubelet: {enabled: false}
+kubeApiServer: {enabled: false}
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+coreDns: {enabled: false}
+prometheusOperator:
+  enabled: true
+  admissionWebhooks: {enabled: false}
+  nodeSelector: {pool: control}
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+  prometheusConfigReloader:
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+prometheus:
+  enabled: true
+  prometheusSpec:
+    nodeSelector: {pool: control}
+    retention: 1d
+    retentionSize: "70GB"
+    resources:
+      requests: {cpu: 1750m, memory: 7168Mi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: cj-gp3
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 100Gi
+extraManifests:
+  - apiVersion: storage.k8s.io/v1
+    kind: StorageClass
+    metadata: {name: cj-gp3}
+    provisioner: ebs.csi.aws.com
+    volumeBindingMode: WaitForFirstConsumer
+    parameters: {type: gp3, encrypted: "true"}
+  - apiVersion: monitoring.coreos.com/v1
+    kind: PodMonitor
+    metadata:
+      name: cj
+      labels: {release: monitoring}
+    spec:
+      namespaceSelector:
+        matchNames: [cj]
+      selector:
+        matchExpressions:
+          - key: app
+            operator: In
+            values: [control-api, ssh-gateway]
+      podMetricsEndpoints:
+        - {port: health, path: /metrics, interval: 30s}

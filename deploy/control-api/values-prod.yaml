@@ -1,0 +1,6 @@
+production: true
+resources:
+  requests: {cpu: "4", memory: 4096Mi}
+  limits: {cpu: "6", memory: 6144Mi}
+proxy: {cpu: "1000m", memory: "256Mi"}
+hpa: {min: 72, max: 108, target: 60}
