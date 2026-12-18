@@ -8,3 +8,4 @@
 - [Доступ по SSH](api/ssh-and-runtime.md) и [формат заявки](api/events/work.schema.json)
 - [Схема БД и операции хранилищ](db/)
 - [Платформа AWS, Helm и расчёт ресурсов](docs/3-platform.md)
+- [Управление трафиком, доставка и мониторинг](docs/4-operations.md)

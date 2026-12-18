@@ -1,0 +1,100 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trial-creation
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  groups:
+    - name: trial-creation
+      interval: 1m
+      rules:
+        # A1. Число POST /trials за последнюю минуту по зоне входного шлюза и коду ответа.
+        # 202 — успех, 408, 429, 5xx и 0 (нет HTTP-ответа) — отказы. Остальные коды пропускаем.
+        # Умножение на 1 с group_left(month) добавляет каждому ряду метку month.
+        # Месяц определяем по началу минутного интервала в UTC.
+        - record: cj:s2_requests:increase1m
+          expr: |
+            sum by (zone, response_code) (
+              increase(istio_requests_total{
+                namespace="istio-ingress", reporter="source", scenario="S2",
+                response_code=~"202|408|429|5..|0"
+              }[1m])
+            ) * on() group_left(month) count_values("month", month(vector(time() - 60)))
+
+        # Число запросов с начала календарного месяца по зоне и коду ответа.
+        # 31 день покрывает самый длинный месяц. По метке month исключаем предыдущий.
+        - record: cj:s2_requests:month
+          expr: |
+            sum_over_time(cj:s2_requests:increase1m[31d])
+              and on(month) count_values("month", month(vector(time() - 60)))
+
+        # Доля отказов среди учтённых запросов с начала месяца в каждой зоне. Цель ≤ 0,1%.
+        # Если запросы были, но ряда с отказами нет, подставляем в числитель ноль.
+        - record: cj:s2_availability:bad_ratio_month
+          expr: |
+            (sum by (zone) (cj:s2_requests:month{response_code!="202"})
+              or 0 * sum by (zone) (cj:s2_requests:month))
+            / sum by (zone) (cj:s2_requests:month)
+
+        # T1. Число принятых запросов на создание trial за последнюю минуту во всём регионе.
+        # Бакет +Inf включает все ответы 202 независимо от задержки.
+        - record: cj:s2_accepted:increase1m
+          expr: |
+            sum(increase(istio_request_duration_milliseconds_bucket{
+              namespace="istio-ingress", reporter="source", scenario="S2",
+              response_code="202", le="+Inf"
+            }[1m]))
+
+        # Число ответов 202 дольше секунды за последнюю минуту.
+        # Из всех ответов 202 вычитаем те, что уложились в 1 000 мс включительно.
+        - record: cj:s2_slow:increase1m
+          expr: |
+            cj:s2_accepted:increase1m -
+            sum(increase(istio_request_duration_milliseconds_bucket{
+              namespace="istio-ingress", reporter="source", scenario="S2",
+              response_code="202", le=~"1000([.]0)?"
+            }[1m]))
+
+        # Доля ответов дольше секунды среди всех 202 в регионе за скользящие 30 суток.
+        # Для p99 ≤ 1 с допустимо не более 1% таких ответов.
+        - record: cj:s2_latency:bad_ratio_30d
+          expr: |
+            sum_over_time(cj:s2_slow:increase1m[30d])
+            / sum_over_time(cj:s2_accepted:increase1m[30d])
+
+        # A1. В одной и той же зоне доля отказов выше 1,44% и за час, и за 5 минут.
+        # Это 14,4 × 0,1%. Оба окна скользящие даже на границе месяцев.
+        - alert: TrialCreationAvailabilityBurn
+          expr: |
+            (
+              sum by (zone) (sum_over_time(cj:s2_requests:increase1m{response_code!="202"}[1h]))
+              / sum by (zone) (sum_over_time(cj:s2_requests:increase1m[1h]))
+              > 14.4 * 0.001
+            ) and on(zone) (
+              sum by (zone) (sum_over_time(cj:s2_requests:increase1m{response_code!="202"}[5m]))
+              / sum by (zone) (sum_over_time(cj:s2_requests:increase1m[5m]))
+              > 14.4 * 0.001
+            )
+          labels: {severity: page, scenario: S2}
+          annotations:
+            summary: 'S2 · отказы при создании trial в зоне {{ $labels.zone }}'
+            description: 'Доля отказов POST /trials превысила 1,44% и за час, и за 5 минут.'
+
+        # T1. В регионе доля медленных ответов 202 выше 14,4% и за час, и за 5 минут.
+        # Порог в 14,4 раза превышает допустимую долю в 1%.
+        - alert: TrialCreationLatencyBurn
+          expr: |
+            (
+              sum_over_time(cj:s2_slow:increase1m[1h])
+              / sum_over_time(cj:s2_accepted:increase1m[1h])
+              > 14.4 * 0.01
+            ) and (
+              sum_over_time(cj:s2_slow:increase1m[5m])
+              / sum_over_time(cj:s2_accepted:increase1m[5m])
+              > 14.4 * 0.01
+            )
+          labels: {severity: page, scenario: S2}
+          annotations:
+            summary: 'S2 · медленные ответы при создании trial'
+            description: 'Более 14,4% успешных POST /trials занимают свыше секунды и за час, и за 5 минут.'

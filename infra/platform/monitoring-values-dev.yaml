@@ -4,7 +4,6 @@ alertmanager: {enabled: false}
 nodeExporter: {enabled: false}
 kubeStateMetrics: {enabled: false}
 defaultRules: {create: false}
-# Limit discovery to the application namespaces, not all kubelets.
 kubelet: {enabled: false}
 kubeApiServer: {enabled: false}
 kubeEtcd: {enabled: false}
@@ -24,6 +23,13 @@ prometheusOperator:
 prometheus:
   enabled: true
   prometheusSpec:
+    externalLabels: {environment: dev}
+    alertingEndpoints:
+      - {namespace: monitoring, name: alertmanager, port: web, apiVersion: v2}
+    podMonitorSelector:
+      matchLabels: {release: monitoring}
+    ruleSelector:
+      matchLabels: {release: monitoring}
     nodeSelector: {pool: control}
     retention: 1d
     retentionSize: "7GB"
@@ -42,20 +48,6 @@ extraManifests:
     kind: StorageClass
     metadata: {name: cj-gp3}
     provisioner: ebs.csi.aws.com
+    allowVolumeExpansion: true
     volumeBindingMode: WaitForFirstConsumer
     parameters: {type: gp3, encrypted: "true"}
-  - apiVersion: monitoring.coreos.com/v1
-    kind: PodMonitor
-    metadata:
-      name: cj
-      labels: {release: monitoring}
-    spec:
-      namespaceSelector:
-        matchNames: [cj]
-      selector:
-        matchExpressions:
-          - key: app
-            operator: In
-            values: [control-api, ssh-gateway]
-      podMetricsEndpoints:
-        - {port: health, path: /metrics, interval: 30s}

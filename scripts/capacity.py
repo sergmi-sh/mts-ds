@@ -93,7 +93,7 @@ def print_control_plane(load: ApiLoad, ssh_factor: float) -> None:
         Pods(ssh_count, 2.5, 4352),
         Pods(gateway, 2, 2048),
         Pods(ZONES, 1, 2048),  # istiod
-        Pods(1, 2, 8192),  # мониторинг
+        Pods(2, 2, 8192),  # резерв на две реплики Prometheus в разных зонах
     ]
     # По одной копии API и SSH с Envoy, Gateway и istiod, резерв мониторинга.
     dev = [Pods(2, 0.3, 384), Pods(2, 0.25, 256), Pods(1, 0.5, 1024)]

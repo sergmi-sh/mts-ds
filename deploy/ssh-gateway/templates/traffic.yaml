@@ -1,0 +1,43 @@
+{{- $ssh := printf "ssh-gateway.%s.svc.cluster.local" .Release.Namespace -}}
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: ssh
+spec:
+  selector: {istio: ingress}
+  servers:
+    - port: {number: 22, name: tcp-ssh, protocol: TCP}
+      hosts: ["*"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: ssh
+spec:
+  gateways: [ssh]
+  hosts: ["*"]
+  tcp:
+    - route:
+        - destination:
+            host: {{ $ssh }}
+            port: {number: 22}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: ssh-gateway
+spec:
+  host: {{ $ssh }}
+  trafficPolicy:
+    tls: {mode: ISTIO_MUTUAL}
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: {{ .Chart.Name }}
+spec:
+  selector:
+    matchLabels: {app: {{ .Chart.Name }}}
+  mtls: {mode: STRICT}
+  portLevelMtls:
+    "9090": {mode: DISABLE}

@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cj
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - {cluster: cj-dev-eu, env: dev, revision: main}
+                - {cluster: cj-prod-eu, env: prod, revision: v1.0.0}
+                - {cluster: cj-prod-ap, env: prod, revision: v1.0.0}
+                - {cluster: cj-prod-us, env: prod, revision: v1.0.0}
+          - list:
+              elements:
+                - {app: control-api, path: deploy/control-api, namespace: cj, project: cj-control}
+                - {app: ssh-gateway, path: deploy/ssh-gateway, namespace: cj, project: cj-control}
+                - {app: worker-agent, path: deploy/worker-agent, namespace: execution, project: cj-workers}
+                - {app: monitoring, path: monitoring, namespace: monitoring, project: cj-monitoring}
+                - {app: telemetry, path: monitoring/scrape, namespace: istio-ingress, project: cj-telemetry}
+  template:
+    metadata:
+      name: '{{ .cluster }}-{{ .app }}'
+    spec:
+      project: '{{ .project }}'
+      source:
+        repoURL: git@github.com:sergmi-sh/mts-ds.git
+        targetRevision: '{{ .revision }}'
+        path: '{{ .path }}'
+      destination:
+        name: '{{ .cluster }}'
+        namespace: '{{ .namespace }}'
+  templatePatch: |
+    spec:
+      source:
+        {{- if eq .app "monitoring" }}
+        directory: {recurse: true, exclude: "scrape/telemetry.yaml"}
+        {{- else if eq .app "telemetry" }}
+        directory: {include: "telemetry.yaml"}
+        {{- else }}
+        helm:
+          releaseName: {{ .app }}
+          valueFiles: [values-{{ .env }}.yaml]
+        {{- end }}
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: {{ eq .env "dev" }}
+      {{- if and (eq .env "prod") (eq .app "control-api") }}
+        syncOptions: [RespectIgnoreDifferences=true]
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          name: control-api
+          jsonPointers: [/spec/replicas]
+      {{- end }}

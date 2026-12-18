@@ -1,0 +1,92 @@
+{{- $api := printf "control-api.%s.svc.cluster.local" .Release.Namespace -}}
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: api
+spec:
+  selector: {istio: ingress}
+  servers:
+    - port: {number: 443, name: https, protocol: HTTPS}
+      tls: {mode: SIMPLE, credentialName: cj-api-tls}
+      hosts: ["*"]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: api
+spec:
+  hosts: ["*"]
+  gateways: [api]
+  http:
+    {{- range .Values.routes }}
+    - name: {{ .name }}
+      match:
+        - method: {exact: {{ .method }}}
+          uri: {regex: {{ .path | quote }}}
+      timeout: {{ .timeout }}
+      retries: {attempts: 0}
+      route:
+        - destination:
+            host: {{ $api }}
+            port: {number: 8080}
+    {{- end }}
+    - name: unknown
+      directResponse: {status: 404}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: api-internal
+spec:
+  hosts: [{{ $api }}]
+  gateways: [mesh]
+  http:
+    - name: authorize-channel
+      match:
+        - method: {exact: POST}
+          uri: {exact: /internal/access}
+      timeout: 110ms
+      retries: {attempts: 0}
+      route:
+        - destination:
+            host: {{ $api }}
+            port: {number: 8080}
+    - name: unknown
+      directResponse: {status: 404}
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: control-api
+spec:
+  host: {{ $api }}
+  trafficPolicy:
+    tls: {mode: ISTIO_MUTUAL}
+    loadBalancer:
+      simple: LEAST_REQUEST
+    connectionPool:
+      tcp: {maxConnections: 2048}
+      http: {http1MaxPendingRequests: 128, http2MaxRequests: 2048}
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 5s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 20
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+spec:
+  mtls: {mode: STRICT}
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: {{ .Chart.Name }}
+spec:
+  selector:
+    matchLabels: {app: {{ .Chart.Name }}}
+  mtls: {mode: STRICT}
+  portLevelMtls:
+    "9090": {mode: DISABLE}

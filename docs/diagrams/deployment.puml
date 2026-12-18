@@ -19,7 +19,7 @@ Deployment_Node(region, "Регион AWS × 3", "Франкфурт, Токио
           Container(trial, "trial-env", "Docker Compose", "На все trial узла: 118 CPU, 236 GiB и локальный диск EBS")
         }
       }
-      ContainerDb(prom, "Prometheus × 1 на регион", "Operator + EBS 100 GiB", "Группа управления")
+      ContainerDb(prom, "Prometheus × 2 на регион", "EBS по 384 GiB", "Узлы управления в разных зонах")
     }
     Deployment_Node(multi, "RDS Multi-AZ · managed", "24 шарда, обе копии вне зоны своего пула") {
       ContainerDb(pg, "control-db", "PostgreSQL", "Очередь work, резервы, результаты")
@@ -31,9 +31,10 @@ Deployment_Node(region, "Регион AWS × 3", "Франкфурт, Токио
 Rel(client, https, "API", "HTTPS")
 Rel(client, ssh, "Сеанс", "SSH")
 Rel(https, gw, "NodePort")
-Rel(ssh, proxy, "NodePort")
-Rel(gw, api, "Запросы")
-Rel(proxy, api, "Допуск", "через вход HTTPS")
+Rel(ssh, gw, "NodePort")
+Rel(gw, proxy, "SSH", "mTLS")
+Rel(gw, api, "Запросы", "mTLS")
+Rel(proxy, api, "Допуск", "mTLS")
 Rel(api, pg, "SQL / TLS")
 Rel(api, agent, "Назначение", "mTLS")
 Rel(proxy, agent, "Канал", "SSH")
@@ -44,6 +45,9 @@ Rel(agent, ecr, "Образы")
 Rel(client, s3, "Подписанный URL")
 Rel(pilot, gw, "xDS")
 Rel(prom, api, "Метрики")
+Rel(prom, gw, "Метрики")
+Rel(prom, proxy, "Метрики")
+Rel(prom, agent, "Метрики")
 ContainerDb_Ext(other, "Другие регионы", "RDS", "Копия каталога READY")
 Rel(api, other, "Версии READY", "HTTPS")
 @enduml

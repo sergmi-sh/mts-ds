@@ -1,0 +1,13 @@
+# Общие для обоих окружений контракты 2a–2k. Istio сопоставляет весь путь.
+routes:
+  - {name: list-versions, method: GET, path: /versions, timeout: 700ms}
+  - {name: get-version, method: GET, path: '/versions/[^/]+', timeout: 700ms}
+  - {name: create-trial, method: POST, path: /trials, timeout: 700ms}
+  - {name: get-trial, method: GET, path: '/trials/[^/]+', timeout: 700ms}
+  - {name: evaluate, method: POST, path: '/trials/[^/]+/evaluations', timeout: 700ms}
+  - {name: set-state, method: PUT, path: '/trials/[^/]+/state', timeout: 700ms}
+  - {name: exec-command, method: POST, path: '/trials/[^/]+/commands', timeout: 420ms}
+  - {name: sign-upload, method: POST, path: /uploads, timeout: 700ms}
+  - {name: publish-version, method: POST, path: /versions, timeout: 1500ms}
+  - {name: report-result, method: POST, path: /internal/reports, timeout: 1100ms}
+  - {name: heartbeat, method: PUT, path: /internal/heartbeats, timeout: 500ms}

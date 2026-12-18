@@ -4,6 +4,7 @@ terraform {
   }
 }
 
+variable "cluster" { type = string }
 variable "environment" { type = string }
 variable "monitoring_values" { type = string }
 variable "istio_replicas" {
@@ -62,7 +63,8 @@ locals {
     autoscaleEnabled = false
     nodeSelector     = { pool = "control" }
     meshConfig = {
-      defaultConfig = { holdApplicationUntilProxyStarts = true }
+      enablePrometheusMerge = false
+      defaultConfig         = { holdApplicationUntilProxyStarts = true }
       discoverySelectors = [{
         matchExpressions = [{
           key      = "kubernetes.io/metadata.name"
@@ -80,8 +82,11 @@ locals {
     nodeSelector = { pool = "control" }
     labels       = { istio = "ingress" }
     service = {
-      type  = "NodePort"
-      ports = [{ name = "https", protocol = "TCP", port = 443, targetPort = 8443, nodePort = 30443 }]
+      type = "NodePort"
+      ports = [
+        { name = "https", protocol = "TCP", port = 443, targetPort = 8443, nodePort = 30443 },
+        { name = "tcp-ssh", protocol = "TCP", port = 22, targetPort = 2222, nodePort = 30022 },
+      ]
     }
   })
 }
@@ -125,4 +130,8 @@ resource "helm_release" "monitoring" {
   namespace        = "monitoring"
   create_namespace = true
   values           = [var.monitoring_values]
+  set = [{
+    name  = "prometheus.prometheusSpec.externalLabels.cluster"
+    value = var.cluster
+  }]
 }

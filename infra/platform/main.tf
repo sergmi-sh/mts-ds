@@ -41,6 +41,7 @@ provider "helm" {
 
 module "europe" {
   source            = "./region"
+  cluster           = var.contexts["eu"]
   environment       = var.environment
   istio_replicas    = var.istio_replicas
   monitoring_values = local.monitoring_values
@@ -50,6 +51,7 @@ module "asia" {
   source            = "./region"
   count             = var.environment == "prod" ? 1 : 0
   providers         = { helm = helm.asia }
+  cluster           = var.contexts["ap"]
   environment       = var.environment
   istio_replicas    = var.istio_replicas
   monitoring_values = local.monitoring_values
@@ -59,6 +61,7 @@ module "america" {
   source            = "./region"
   count             = var.environment == "prod" ? 1 : 0
   providers         = { helm = helm.america }
+  cluster           = var.contexts["us"]
   environment       = var.environment
   istio_replicas    = var.istio_replicas
   monitoring_values = local.monitoring_values

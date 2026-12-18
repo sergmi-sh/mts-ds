@@ -1,0 +1,74 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cj-control
+  namespace: argocd
+spec:
+  sourceRepos: [git@github.com:sergmi-sh/mts-ds.git]
+  destinations:
+    - {name: cj-dev-eu, namespace: cj}
+    - {name: cj-prod-eu, namespace: cj}
+    - {name: cj-prod-ap, namespace: cj}
+    - {name: cj-prod-us, namespace: cj}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: networking.istio.io, kind: Gateway}
+    - {group: networking.istio.io, kind: VirtualService}
+    - {group: networking.istio.io, kind: DestinationRule}
+    - {group: security.istio.io, kind: PeerAuthentication}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cj-workers
+  namespace: argocd
+spec:
+  sourceRepos: [git@github.com:sergmi-sh/mts-ds.git]
+  destinations:
+    - {name: cj-dev-eu, namespace: execution}
+    - {name: cj-prod-eu, namespace: execution}
+    - {name: cj-prod-ap, namespace: execution}
+    - {name: cj-prod-us, namespace: execution}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ServiceAccount}
+    - {group: apps, kind: DaemonSet}
+    - {group: policy, kind: PodDisruptionBudget}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cj-monitoring
+  namespace: argocd
+spec:
+  sourceRepos: [git@github.com:sergmi-sh/mts-ds.git]
+  destinations:
+    - {name: cj-dev-eu, namespace: monitoring}
+    - {name: cj-prod-eu, namespace: monitoring}
+    - {name: cj-prod-ap, namespace: monitoring}
+    - {name: cj-prod-us, namespace: monitoring}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: monitoring.coreos.com, kind: PodMonitor}
+    - {group: monitoring.coreos.com, kind: PrometheusRule}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cj-telemetry
+  namespace: argocd
+spec:
+  sourceRepos: [git@github.com:sergmi-sh/mts-ds.git]
+  destinations:
+    - {name: cj-dev-eu, namespace: istio-ingress}
+    - {name: cj-prod-eu, namespace: istio-ingress}
+    - {name: cj-prod-ap, namespace: istio-ingress}
+    - {name: cj-prod-us, namespace: istio-ingress}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: telemetry.istio.io, kind: Telemetry}

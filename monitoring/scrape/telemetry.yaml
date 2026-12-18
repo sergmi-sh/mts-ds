@@ -1,0 +1,21 @@
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: trial-creation
+  namespace: istio-ingress
+spec:
+  selector:
+    matchLabels: {istio: ingress}
+  metrics:
+    - providers: [{name: prometheus}]
+      overrides:
+        - match: {metric: REQUEST_COUNT}
+          tagOverrides:
+            scenario:
+              value: >-
+                request.method == 'POST' && request.url_path == '/trials' ? 'S2' : 'other'
+        - match: {metric: REQUEST_DURATION}
+          tagOverrides:
+            scenario:
+              value: >-
+                request.method == 'POST' && request.url_path == '/trials' ? 'S2' : 'other'

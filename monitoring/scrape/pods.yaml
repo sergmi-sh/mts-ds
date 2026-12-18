@@ -1,0 +1,61 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: ingress
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  namespaceSelector: {matchNames: [istio-ingress]}
+  selector:
+    matchLabels: {istio: ingress}
+  attachMetadata: {node: true}
+  podMetricsEndpoints:
+    - port: http-envoy-prom
+      path: /stats/prometheus
+      interval: 10s
+      scrapeTimeout: 8s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_node_label_topology_kubernetes_io_zone]
+          targetLabel: zone
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          action: keep
+          regex: 'istio_requests_total|istio_request_duration_milliseconds_bucket|istio_tcp_.*'
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: control
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  namespaceSelector: {matchNames: [cj]}
+  selector:
+    matchExpressions:
+      - {key: app, operator: In, values: [control-api, ssh-gateway]}
+  podMetricsEndpoints:
+    - {port: health, path: /metrics, interval: 30s}
+    - port: http-envoy-prom
+      path: /stats/prometheus
+      interval: 30s
+      metricRelabelings:
+        - {sourceLabels: [__name__], action: keep, regex: 'istio_.*'}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: workers
+  namespace: monitoring
+  labels: {release: monitoring}
+spec:
+  namespaceSelector: {matchNames: [execution]}
+  selector:
+    matchLabels: {app: worker-agent}
+  podMetricsEndpoints:
+    - port: health
+      path: /metrics
+      interval: 60s
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          action: keep
+          regex: 'cj_(dispatch_ack_seconds_count|exec_start_seconds_count|worker_phase_seconds_count|report_retries_total)'

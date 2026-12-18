@@ -17,6 +17,7 @@ spec:
     metadata:
       labels:
         app: ssh-gateway
+        version: {{ .Chart.AppVersion | quote }}
         sidecar.istio.io/inject: "true"
       annotations:
         sidecar.istio.io/nativeSidecar: "true"
@@ -25,7 +26,6 @@ spec:
         sidecar.istio.io/proxyMemory: {{ .Values.proxy.memory | quote }}
         sidecar.istio.io/proxyCPULimit: "2"
         sidecar.istio.io/proxyMemoryLimit: 512Mi
-        traffic.sidecar.istio.io/excludeInboundPorts: "2222"
     spec:
       serviceAccountName: ssh-gateway
       terminationGracePeriodSeconds: {{ .Values.graceSeconds | default 3600 }}
@@ -51,6 +51,9 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
           envFrom:
             - secretRef: {name: ssh-gateway-config}
+          env:
+            - name: CONTROL_API_URL
+              value: http://control-api.{{ .Release.Namespace }}.svc.cluster.local:8080
           ports:
             - {name: data, containerPort: 2222}
             - {name: health, containerPort: 9090}
@@ -72,10 +75,9 @@ kind: Service
 metadata:
   name: ssh-gateway
 spec:
-  type: NodePort
   selector: {app: ssh-gateway}
   ports:
-    - {name: tcp-ssh, port: 22, targetPort: data, nodePort: 30022}
+    - {name: tcp-ssh, port: 22, targetPort: data}
 {{- if .Values.production }}
 ---
 apiVersion: policy/v1

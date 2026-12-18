@@ -1,0 +1,53 @@
+rule_files: [slo.yaml]
+evaluation_interval: 1m
+fuzzy_compare: true
+tests:
+  - name: A1 resets at the UTC month boundary, T1 stays rolling
+    start_timestamp: "2026-01-31T23:58:00Z"
+    interval: 10s
+    input_series:
+      - series: 'istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S2",zone="a",response_code="202"}'
+        values: '0+99x24'
+      - series: 'istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S2",zone="a",response_code="429"}'
+        values: '0+1x12 12+0x11'
+      - series: 'istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S2",zone="a",response_code="400"}'
+        values: '0+10x24'
+      - series: 'istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S2",response_code="202",le="+Inf"}'
+        values: '0+99x24'
+      - series: 'istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S2",response_code="202",le="1000.0"}'
+        values: '0+88x12 1155+99x11'
+    promql_expr_test:
+      - expr: cj:s2_availability:bad_ratio_month
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'cj:s2_availability:bad_ratio_month{zone="a"}', value: 0.01}
+      - expr: cj:s2_availability:bad_ratio_month
+        eval_time: 4m
+        exp_samples:
+          - {labels: 'cj:s2_availability:bad_ratio_month{zone="a"}', value: 0}
+      - expr: cj:s2_latency:bad_ratio_30d
+        eval_time: 4m
+        exp_samples:
+          - {labels: 'cj:s2_latency:bad_ratio_30d{}', value: 0.05555555555555555}
+  - name: Both budgets burn, then only the long window exceeds the threshold
+    interval: 10s
+    input_series:
+      - series: 'istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S2",zone="a",response_code="202"}'
+        values: '0+98x390'
+      - series: 'istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S2",zone="a",response_code="503"}'
+        values: '0+2x360 720+0x29'
+      - series: 'istio_requests_total{namespace="istio-ingress",reporter="source",scenario="S2",zone="b",response_code="202"}'
+        values: '0+980x390'
+      - series: 'istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S2",response_code="202",le="+Inf"}'
+        values: '0+100x390'
+      - series: 'istio_request_duration_milliseconds_bucket{namespace="istio-ingress",reporter="source",scenario="S2",response_code="202",le="1000"}'
+        values: '0+80x360 28900+100x29'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 1h
+        exp_samples:
+          - {labels: 'ALERTS{alertname="TrialCreationAvailabilityBurn",alertstate="firing",scenario="S2",severity="page",zone="a"}', value: 1}
+          - {labels: 'ALERTS{alertname="TrialCreationLatencyBurn",alertstate="firing",scenario="S2",severity="page"}', value: 1}
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 65m
+        exp_samples: []

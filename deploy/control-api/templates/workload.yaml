@@ -19,6 +19,7 @@ spec:
     metadata:
       labels:
         app: control-api
+        version: {{ .Chart.AppVersion | quote }}
         sidecar.istio.io/inject: "true"
       annotations:
         sidecar.istio.io/nativeSidecar: "true"
@@ -76,31 +77,6 @@ spec:
   selector: {app: control-api}
   ports:
     - {name: http, port: 8080, targetPort: data}
----
-apiVersion: networking.istio.io/v1
-kind: Gateway
-metadata:
-  name: api
-spec:
-  selector: {istio: ingress}
-  servers:
-    - port: {number: 443, name: https, protocol: HTTPS}
-      tls: {mode: SIMPLE, credentialName: cj-api-tls}
-      hosts: ["*"]
----
-apiVersion: networking.istio.io/v1
-kind: VirtualService
-metadata:
-  name: api
-spec:
-  hosts: ["*"]
-  gateways: [api]
-  http:
-    - route:
-        - destination:
-            host: control-api.{{ .Release.Namespace }}.svc.cluster.local
-            port: {number: 8080}
-      retries: {attempts: 0}
 {{- if .Values.production }}
 ---
 apiVersion: autoscaling/v2
